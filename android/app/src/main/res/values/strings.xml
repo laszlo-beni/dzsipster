@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dzsipster</string>
+    <string name="scan_prompt">Point camera at a card</string>
+    <string name="reveal">Reveal</string>
+    <string name="scan_next">Scan next</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="camera_permission_rationale">Camera access is required to scan card QR codes.</string>
+    <string name="camera_permission_denied">Camera permission denied. Enable it in system settings.</string>
+    <string name="spotify_not_installed">Spotify app not installed.</string>
+    <string name="spotify_connecting">Connecting to Spotify…</string>
+    <string name="spotify_error">Could not connect to Spotify. Open Spotify, log in (Premium), then retry.</string>
+    <string name="unknown_card">Unknown card.</string>
+    <string name="network_error">Could not reach server.</string>
+    <string name="retry">Retry</string>
+    <string name="open_settings">Open settings</string>
+</resources>
