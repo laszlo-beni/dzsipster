@@ -1,0 +1,52 @@
+# Server
+server/node_modules/
+server/data/
+server/.env
+server/*.db
+server/*.db-journal
+server/*.db-wal
+server/*.db-shm
+
+# Card generator
+card-generator/node_modules/
+card-generator/out/
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+android/local.properties
+android/app/libs/*.aar
+
+# OS
+.DS_Store
+Thumbs.db
+
+# --- hozzáadva a GitHub-feltöltéshez ---
+node_modules/
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite*
+*.log
+*.bck
+*.bak
+server/data/*
+!server/data/.gitkeep
+card-generator/out*/
+# Az eredeti Hitster kártyák adatai nem a saját munkám, nem publikálom
+card-generator/deck-original-*
+card-generator/deck-aaae0003-*
+card-generator/gameset_database.json
+# Android
+android/.gradle/
+android/.idea/
+android/build/
+android/app/build/
+android/local.properties
+android/*.zip
+*.jks
+*.keystore
+google-services.json

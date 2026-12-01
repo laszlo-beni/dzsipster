@@ -1,0 +1,6 @@
+services:
+  hitster-server:
+    environment:
+      DB_PATH: /data/hitster.db
+    volumes:
+      - ./data:/data
