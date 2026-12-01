@@ -1,134 +1,91 @@
-# Hitster Clone
+# Dzsipster
 
-A Hitster-style music guessing game: scan a QR card → a track plays on Spotify → guess where it slots on your timeline → tap Reveal to see the year.
+A self-hosted, Hungarian take on the Hitster music guessing game. Scan a QR card, the song plays on Spotify, and players guess where it belongs on their timeline. After a round, point the camera at the cards on the table and the year, artist and title appear over each card.
 
-## Repo layout
+> Unofficial fan project inspired by Hitster. Not affiliated with or endorsed by Jumbo; "Hitster" is their trademark. No original Hitster card data is included.
+
+## Components
 
 ```
-hitster-clone/
-├── server/            Dockerized Express + SQLite API (card lookup)
-├── card-generator/    Node script that turns your deck into printable QR cards
-└── android/           Kotlin + Jetpack Compose app
+dzsipster/
+├── server/            Node.js + Express + SQLite REST API, runs in Docker
+├── card-generator/    Node scripts: import decks from Spotify, generate printable QR cards
+└── android/           Kotlin + Jetpack Compose app (CameraX, ML Kit, Spotify App Remote)
 ```
 
-## End-to-end setup
-
-### 1. Run the server
-
-```bash
-cd server
-cp .env.example .env
-# Edit .env — set ADMIN_TOKEN to something secret
-
-docker compose up -d --build
-docker compose exec hitster-server node seed.js
-curl http://localhost:8080/cards/a7k2p9
-```
-
-You should see the seeded Bohemian Rhapsody card. Server details in `server/README.md`.
-
-### 2. Generate printable cards
-
-```bash
-cd ../card-generator
-npm install
-SERVER=http://localhost:8080 TOKEN=$(grep ADMIN_TOKEN ../server/.env | cut -d= -f2) \
-  node generate.js
-open out/cards.html       # macOS — or just double-click the file
-```
-
-Print double-sided, cut, done.
-
-### 3. Set up Spotify
-
-1. Create an app at https://developer.spotify.com/dashboard
-2. Note the **Client ID**
-3. Add redirect URI exactly: `hitsterclone://callback`
-4. Add the SHA-1 of your debug keystore in "Users and Access":
-   ```bash
-   keytool -list -v -keystore ~/.android/debug.keystore \
-     -alias androiddebugkey -storepass android -keypass android \
-     | grep SHA1
-   ```
-5. Add any test accounts (your Spotify account) in "Users and Access"
-
-### 4. Build the Android app
-
-1. Open `android/` in Android Studio
-2. Edit `android/gradle.properties`:
-   ```
-   SPOTIFY_CLIENT_ID=<your client id>
-   SERVER_BASE_URL=http://10.0.2.2:8080/
-   ```
-   (`10.0.2.2` is the emulator's alias for your host machine. For a physical device, use your laptop's LAN IP.)
-3. Download the Spotify AAR from https://github.com/spotify/android-sdk/releases and drop it in `android/app/libs/`
-4. The user's device must have:
-   - Spotify app installed
-   - Spotify Premium (App Remote can't play full tracks on free)
-5. Run
-
-### 5. Play
-
-- Open the app → grant camera permission
-- App connects to Spotify (auth prompt the first time only)
-- Point camera at a card → track plays
-- Everyone guesses what year the song came out
-- Tap **Reveal** to show the answer
-- Tap **Scan next** for the next card
+| Area | What it does |
+| --- | --- |
+| Server | Card lookup, admin API (Bearer token), server-side Spotify OAuth (CSRF-protected `state`, automatic token refresh, client-credentials fallback), game history and leaderboard in SQLite |
+| Card generator | Imports a deck (list of Spotify track links), enriches it with year/artist/title, renders printable double-sided A4 sheets |
+| Android app | QR scanning with ML Kit, playback through the Spotify app, round-based game, AR-style reveal of all cards in the round, statistics screen |
 
 ## Architecture
 
 ```
-┌─────────┐  scan QR    ┌─────────────────┐  GET /cards/:id   ┌──────────┐
-│ Card    │ ──────────▶ │ Android app     │ ────────────────▶ │ Server   │
-│ (QR)    │             │ (CameraX +      │ ◀──────────────── │ (Docker) │
-└─────────┘             │  ML Kit)        │  {spotify_uri,    └──────────┘
-                        │                 │   year, artist,
-                        │  play(uri)      │   title}
-                        └────────┬────────┘
-                                 │
-                                 ▼ App Remote SDK
-                        ┌─────────────────┐
-                        │ Spotify app     │
-                        │ (background     │
-                        │  playback)      │
-                        └─────────────────┘
+┌─────────┐  scan QR   ┌──────────────────┐  GET /cards/:id    ┌─────────────────┐
+│ Card    │ ─────────▶ │ Android app      │ ─────────────────▶ │ Server (Docker) │
+│ (QR)    │            │ CameraX + ML Kit │ ◀───────────────── │ Express+SQLite  │
+└─────────┘            │                  │  uri, year, artist └────────┬────────┘
+                       │                  │  POST /games               │ Spotify Web API
+                       └────────┬─────────┘  GET /stats/*              ▼ (OAuth)
+                                │ App Remote SDK                ┌─────────────┐
+                                ▼                               │ Spotify     │
+                       ┌──────────────────┐                     └─────────────┘
+                       │ Spotify app      │
+                       └──────────────────┘
 ```
 
-## What's where
+## Running it
 
-| File | Purpose |
-|---|---|
-| `server/index.js` | REST API: `GET /cards/:id`, admin upserts |
-| `server/db.js` | SQLite schema (cards table) |
-| `server/seed.js` | Sample deck (replace with your tracks) |
-| `server/Dockerfile` | Multi-stage build, non-root user |
-| `server/docker-compose.yml` | Persistent volume + healthcheck |
-| `card-generator/generate.js` | Fetches deck, makes QR PNGs + printable HTML |
-| `android/app/.../HitsterApp.kt` | Application class, single Spotify connection |
-| `android/app/.../MainActivity.kt` | Compose host, screen routing |
-| `android/app/.../scanner/QrAnalyzer.kt` | ML Kit barcode analyzer with debounce |
-| `android/app/.../spotify/SpotifyController.kt` | App Remote wrapper |
-| `android/app/.../game/GameViewModel.kt` | Scan → resolve → play state machine |
-| `android/app/.../data/HitsterApi.kt` | Retrofit API + repository |
-| `android/app/.../ui/ScannerScreen.kt` | CameraX preview |
-| `android/app/.../ui/RevealScreen.kt` | Now-playing UI with Reveal/Scan next |
+### 1. Server
 
-## Common issues
+```bash
+cd server
+cp .env.example .env        # set ADMIN_TOKEN and the Spotify values
+docker compose up -d --build
+docker compose exec hitster-server node seed.js
+curl http://localhost:8080/health
+```
 
-- **"Could not connect to Spotify"** — Spotify app not installed, not logged in, or your Spotify dashboard config is wrong (redirect URI, SHA-1, or the test account isn't whitelisted).
-- **"Unknown card"** — The QR contents don't match any row in `cards`. Reseed or check the scanner is reading the right value.
-- **App connects but playback never starts** — User is on free tier. Confirm Premium.
-- **"Could not reach server"** — Emulator can't see `localhost` of your host. Use `10.0.2.2` instead. On a real device, use the LAN IP and make sure the laptop's firewall allows it.
-- **Native sqlite build fails in Docker** — Rebuild with `docker compose build --no-cache`. The image installs python3/make/g++ in a build stage so this shouldn't recur.
+API overview:
 
-## Going further
+| Endpoint | Auth | Purpose |
+| --- | --- | --- |
+| `GET /health` | – | Health check |
+| `GET /cards/:id` | – | Look up a card by its QR id |
+| `GET/POST/DELETE /admin/cards` | Bearer | Manage cards |
+| `POST /admin/cards/enrich` | Bearer | Fill in year/artist/title from Spotify |
+| `GET /admin/spotify/login` | Bearer | Start the Spotify OAuth flow |
+| `POST /games`, `GET /games`, `GET /games/:id` | – | Save and list finished games |
+| `GET /stats/leaderboard`, `GET /stats/summary` | – | Statistics for the app |
 
-- Multiplayer: add `/games` endpoints that track turn order and timelines per session
-- Region fallback: store ISRC + per-country URIs, pick by `Accept-Language`
-- Difficulty mode: filter `cards` by decade or genre in the lookup endpoint
-- HTTPS: put Caddy in front of the server with automatic certs
+More in [`server/README.md`](server/README.md).
+
+### 2. Cards
+
+```bash
+cd card-generator
+npm install
+export SERVER=http://localhost:8080 TOKEN=<your ADMIN_TOKEN>
+node import.js deck-sajat.txt --out=out-sajat     # import a deck and render cards
+```
+
+Open `out-*/cards.html` in a browser and print double-sided (flip on long edge). More in [`card-generator/README.md`](card-generator/README.md).
+
+### 3. Android app
+
+See [`android/README.md`](android/README.md). Requires the Spotify app with a Premium account on the phone.
+
+## Tech stack
+
+Node.js 20, Express, better-sqlite3, Docker · Kotlin, Jetpack Compose, CameraX, ML Kit barcode scanning, Retrofit, Spotify App Remote SDK
+
+## Roadmap
+
+- [ ] Player avatars and sound effects
+- [ ] Multi-phone sync for one game
+- [ ] Container image built by GitHub Actions and deployed to my Kubernetes cluster
 
 ## License
 
-MIT — do whatever you want, but don't ship "Hitster" as a product name (it's a trademark of Jumbo).
+MIT

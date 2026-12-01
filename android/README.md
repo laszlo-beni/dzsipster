@@ -1,54 +1,52 @@
-# Dzsipster — multi-card AR reveal update
+# Dzsipster – Android app
 
-This update adds round-based gameplay with AR overlay reveal. Drop these files into your existing project.
+Kotlin + Jetpack Compose client for the Dzsipster server.
 
-## File mapping
+## Features
 
-| From this zip | Goes into your project at |
-|---|---|
-| `app/src/main/java/com/example/hitsterclone/game/GameViewModel.kt` | replaces the existing one |
-| `app/src/main/java/com/example/hitsterclone/MainActivity.kt` | replaces the existing one |
-| `app/src/main/java/com/example/hitsterclone/ui/RevealScreen.kt` | replaces the existing one (now contains `PlayingScreen` composable — the in-round playing UI) |
-| `app/src/main/java/com/example/hitsterclone/ui/ArRevealScreen.kt` | new file |
-| `BUILD_GRADLE_PATCH.txt` | manual: add one dependency line to `app/build.gradle.kts` |
+- QR scanning with CameraX and ML Kit
+- Playback through the installed Spotify app (Spotify App Remote SDK)
+- Round-based game: scan cards one by one, then reveal the whole round
+- AR-style reveal: point the camera at the cards on the table and each one shows its year, artist and title over its QR code (ML Kit bounding boxes drawn on a Compose `Canvas`, no ARCore)
+- Statistics screen with leaderboard and recent games
 
-## Steps
+## Setup
 
-1. Replace the four Kotlin files above.
-2. Open `app/build.gradle.kts` and add this line in the `dependencies { }` block (near the other `camera-*` entries):
-
-   ```kotlin
-   implementation("androidx.camera:camera-mlkit-vision:1.3.4")
+1. **Spotify app registration** at https://developer.spotify.com/dashboard
+   - Redirect URI: `hitsterclone://callback`
+   - Add the SHA-1 of your debug keystore:
+     ```bash
+     keytool -list -v -keystore ~/.android/debug.keystore \
+       -alias androiddebugkey -storepass android -keypass android | grep SHA1
+     ```
+   - Add your Spotify account as a test user.
+2. **Configuration.** Do not edit `gradle.properties` in the repo. Put your values in your user-level Gradle file instead (`~/.gradle/gradle.properties`, on Windows `%USERPROFILE%\.gradle\gradle.properties`), which overrides the project file and stays out of Git:
+   ```properties
+   SPOTIFY_CLIENT_ID=<your client id>
+   SERVER_BASE_URL=http://192.168.x.x:8080/
    ```
+   For the emulator use `http://10.0.2.2:8080/`.
+3. **Spotify SDK.** Download the App Remote AAR from https://github.com/spotify/android-sdk/releases into `app/libs/` (not redistributed here).
+4. Open the `android/` folder in Android Studio, sync Gradle and run.
 
-3. **Build → Clean Project**, then **Sync** Gradle, then **Run**.
+The phone needs the Spotify app with a Premium account; App Remote cannot play full tracks on the free tier.
 
-## Gameplay
+## Code map
 
-- Open the app → scan card 1 → song plays → players guess where it sits on the timeline
-- Tap **Next card** → scan card 2 → and so on
-- After scanning the 5th card, the button changes to **Reveal all 5 cards**
-- Tap reveal → camera opens → point at the cards on the table → each one shows its year + artist + title floating over its QR
-- Tap **Done** → round resets, next round begins
+| File | Purpose |
+| --- | --- |
+| `HitsterApp.kt` | Application class, single Spotify connection |
+| `MainActivity.kt` | Compose host, screen routing, round size (`roundTarget`) |
+| `game/GameViewModel.kt` | Scan → resolve → play → reveal state machine |
+| `scanner/QrAnalyzer.kt` | ML Kit barcode analyzer with debounce |
+| `spotify/SpotifyController.kt` | App Remote wrapper |
+| `data/HitsterApi.kt` | Retrofit API and repository |
+| `data/StatsRepository.kt` | Game history and leaderboard |
+| `ui/ScannerScreen.kt`, `ui/RevealScreen.kt`, `ui/ArRevealScreen.kt` | Camera, playing and AR reveal screens |
+| `ui/StatsScreen.kt`, `ui/ScoringScreen.kt`, `ui/GameOverScreen.kt` | Scoring and statistics |
 
-You can also reveal early with fewer than 5 cards via the small "Reveal early" link under the Next card button — useful for testing.
+## Troubleshooting
 
-## How the AR works
-
-The same ML Kit barcode scanner you've been using returns the bounding box of every QR code visible in each camera frame. `MlKitAnalyzer` (from `camera-mlkit-vision`) gives those boxes already mapped into the preview's own coordinate system, so we can overlay a Compose `Canvas` and just draw rectangles + text at those positions. No ARCore, no fancy tracking — it re-detects each frame, which makes overlays follow the cards smoothly as you move the camera.
-
-Only cards from the current round get overlays. If you put down random other QR codes, they'll be silently ignored.
-
-## Adjusting the round size
-
-The round target is set in `MainActivity.kt`:
-
-```kotlin
-GameViewModel.Factory(
-    repo = HitsterRepository(),
-    spotify = app.spotify,
-    roundTarget = 5,    // ← change this
-)
-```
-
-Change to 3 for quicker rounds, 10 for longer ones, etc.
+- **Could not connect to Spotify:** Spotify app missing or logged out, or the dashboard config is wrong (redirect URI, SHA-1, test user).
+- **Connects but nothing plays:** the account is not Premium.
+- **Could not reach server:** wrong `SERVER_BASE_URL`, missing trailing slash, or a firewall blocks the port.
